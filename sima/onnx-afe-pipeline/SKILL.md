@@ -15,17 +15,19 @@ Follow this loop:
 2. Inspect inputs, outputs, and symbolic dimensions.
 3. Freeze symbolic dimensions to static values.
 4. Simplify with `onnxsim`.
-5. Quantize and compile with AFE.
-6. Read the log for blocking `Unsupported` nodes or layout/broadcast failures.
-7. Rewrite the failing ONNX subgraphs.
-8. Re-run compile.
-9. Repeat until the model compiles successfully.
+5. Run inference on the original `.onnx` and the Step 4 generated `.onnx`, calculate the sum of the absolute difference for each output, and print it.
+6. Quantize and compile with AFE.
+7. Read the log for blocking `Unsupported` nodes or layout/broadcast failures.
+8. Rewrite the failing ONNX subgraphs.
+9. Re-run compile.
+10. Repeat until the model compiles successfully.
 
 ## Use the bundled helpers first
 
 - Download from URL with [scripts/download_onnx.py](scripts/download_onnx.py).
 - The skill now includes self-contained example scripts:
   - `scripts/make_decoder_static.py`
+  - `scripts/compare_onnx_outputs.py`
   - `scripts/rewrite_decoder_for_afe.py`
   - `scripts/quantize_compile.decoder.py`
   - `scripts/run_decoder_quant_pipeline.py`
@@ -88,7 +90,29 @@ Important:
 - Calibration tensors with spatial dimensions should be provided in NHWC layout.
 - Use a plain iterable of dict samples for calibration, not a wrapper that produces lists.
 
-### 5. Compile and inspect failures
+### 5. Compare original vs generated ONNX outputs
+
+Use `scripts/compare_onnx_outputs.py` to run both models with the same inputs and print the sum of absolute differences for each output:
+
+```bash
+python .claude/skills/onnx-afe-pipeline/scripts/compare_onnx_outputs.py \
+  --original model.onnx \
+  --generated model.static.sim.onnx
+```
+
+For models with dynamic inputs, pass fixed shapes:
+
+```bash
+python .claude/skills/onnx-afe-pipeline/scripts/compare_onnx_outputs.py \
+  --original model.onnx \
+  --generated model.static.sim.onnx \
+  --shape point_coords=1,2,2 \
+  --shape point_labels=1,2 \
+  --shape mask_input=1,1,256,256 \
+  --shape has_mask_input=1
+```
+
+### 6. Compile and inspect failures
 
 Run quantize/compile and read the log carefully.
 
@@ -99,7 +123,7 @@ Focus on:
 - reshape errors caused by rank mismatches
 - data-dependent indexing patterns such as `ScatterND`, `Gather`, `OneHot`, `Where`, `Take`
 
-### 6. Rewrite only the blocking subgraphs
+### 7. Rewrite only the blocking subgraphs
 
 Write a targeted ONNX rewrite script. Prefer small, local changes over broad graph rewrites.
 
@@ -115,7 +139,7 @@ Always end with:
 onnx.checker.check_model(model)
 ```
 
-### 7. Repeat until success
+### 8. Repeat until success
 
 After each rewrite:
 
